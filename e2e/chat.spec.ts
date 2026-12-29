@@ -165,3 +165,25 @@ test("Shift+Enter — новая строка, Enter — отправка, дл�
   await input.fill("а".repeat(4001));
   await expect(page.getByRole("button", { name: "Отправить" })).toBeDisabled();
 });
+
+test("отменённое создание чата не открывает его и не закрывает новое окно", async ({ page, api }) => {
+  await login(page);
+  api.checkDelayMs = 500;
+  await createChat(page);
+  await expect.poll(() => api.checks).toBe(1);
+  await page.getByRole("button", { name: "Отмена" }).click();
+  await page.getByRole("button", { name: "Новый чат" }).first().click();
+  await page.waitForTimeout(900);
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(log(page)).toHaveCount(0);
+});
+
+test("последнее сообщение остаётся видно, когда область переписки уменьшается", async ({ page, api }) => {
+  await login(page);
+  await createChat(page);
+  for (let i = 0; i < 30; i++) api.incoming(`Сообщение ${i}`);
+  await expect(log(page).getByText("Сообщение 29")).toBeInViewport();
+  const { width, height } = page.viewportSize()!;
+  await page.setViewportSize({ width, height: height - 300 });
+  await expect(log(page).getByText("Сообщение 29")).toBeInViewport({ ratio: 1 });
+});

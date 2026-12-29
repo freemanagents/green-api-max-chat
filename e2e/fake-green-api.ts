@@ -10,6 +10,7 @@ export class FakeGreenApi {
   accounts: Record<string, string> = { "79991234567": "10000000" };
   sent: { chatId: string; message: string }[] = [];
   checks = 0;
+  checkDelayMs = 0;
   sendError: { status: number; body: string } | null = null;
   /** Сколько следующих удалений завершатся ошибкой. */
   failDeletes = 0;
@@ -57,6 +58,7 @@ export class FakeGreenApi {
         return json({ saveSettings: true });
       case "checkAccount": {
         this.checks++;
+        if (this.checkDelayMs) await new Promise((r) => setTimeout(r, this.checkDelayMs));
         const chatId = this.accounts[String(request.postDataJSON().phoneNumber)] ?? "";
         return json({ exist: Boolean(chatId), chatId });
       }

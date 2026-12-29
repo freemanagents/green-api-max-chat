@@ -41,7 +41,7 @@ export type ChatsAction =
 export const emptyState: ChatsState = { chats: [], activeId: null, earlyStatuses: {} };
 
 const MAX_MESSAGES = 500;
-const RANK = { sending: 0, failed: 1, sent: 1, delivered: 2, read: 3 } as const;
+const RANK = { sending: 0, sent: 1, failed: 2, delivered: 3, read: 4 } as const;
 
 /** Статусы могут прийти не по порядку: «доставлено» после «прочитано» игнорируется. */
 function applyStatus(message: Message, status: DeliveryStatus, error?: string): Message {
@@ -61,7 +61,11 @@ function updateMessage(state: ChatsState, chatId: string, key: string, update: (
 }
 
 function append(chat: Chat, message: Message): Chat {
-  return { ...chat, messages: [...chat.messages, message].slice(-MAX_MESSAGES), updatedAt: message.time };
+  return {
+    ...chat,
+    messages: [...chat.messages, message].slice(-MAX_MESSAGES),
+    updatedAt: Math.max(chat.updatedAt, message.time),
+  };
 }
 
 export function chatsReducer(state: ChatsState, action: ChatsAction): ChatsState {
@@ -137,6 +141,8 @@ function applyStatusEvent(state: ChatsState, event: Extract<ChatEvent, { type: "
   }
   const isSending = state.chats.some((chat) => chat.messages.some((m) => m.status === "sending"));
   if (!isSending) return state;
+  const early = state.earlyStatuses[event.idMessage];
+  if (early && RANK[event.status] < RANK[early.status]) return state;
   return {
     ...state,
     earlyStatuses: { ...state.earlyStatuses, [event.idMessage]: { status: event.status, error: event.error } },

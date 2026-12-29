@@ -80,7 +80,7 @@ export function MessengerScreen({ messenger, onLogout }: { messenger: Messenger;
       {creating && (
         <NewChatDialog
           typeInstance={state.typeInstance}
-          onCreate={(phone) => messenger.createChat(phone)}
+          onCreate={(phone, signal) => messenger.createChat(phone, signal)}
           onClose={() => setCreating(false)}
         />
       )}

@@ -90,10 +90,10 @@ export class GreenApi {
   }
 
   /** Возвращает chatId аккаунта или null, если на номере его нет. */
-  async checkAccount(phone: string): Promise<string | null> {
+  async checkAccount(phone: string, signal: AbortSignal): Promise<string | null> {
     const data = await this.request<{ exist?: boolean; chatId?: string; status?: boolean; reason?: string }>(
       "checkAccount",
-      { method: "POST", body: { phoneNumber: Number(phone) } },
+      { method: "POST", body: { phoneNumber: Number(phone) }, signal },
     );
     // Часть отказов приходит с кодом 200 и status: false.
     if (data?.status === false) throw new ApiError(400, data.reason ?? "");

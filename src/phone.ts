@@ -2,6 +2,8 @@
 export function normalizePhone(input: string): string {
   const digits = input.replace(/\D/g, "");
   if (input.trim().startsWith("+")) return digits;
+  // Белорусская запись «8 029 …»: в России кодов на 0 нет.
+  if (/^80\d{9}$/.test(digits)) return `375${digits.slice(2)}`;
   if (digits.length === 11 && digits.startsWith("8")) return `7${digits.slice(1)}`;
   if (digits.length === 10 && digits.startsWith("9")) return `7${digits}`;
   return digits;

@@ -26,6 +26,7 @@ interface RawBody {
     senderPhoneNumber?: number;
   };
   messageData?: {
+    typeMessage?: string;
     textMessageData?: { textMessage?: string };
     extendedTextMessageData?: { text?: string };
   };
@@ -40,7 +41,7 @@ const FAILURES: Record<string, string> = {
 
 /**
  * Переводит уведомление GREEN-API в событие чата.
- * null — уведомление к текстовой переписке не относится (файл, звонок, группа, канал).
+ * null — уведомление к текстовой переписке не относится (файл, реакция, звонок, группа, канал).
  */
 export function parseNotification(raw: unknown): ChatEvent | null {
   if (!raw || typeof raw !== "object") return null;
@@ -59,6 +60,9 @@ export function parseNotification(raw: unknown): ChatEvent | null {
   const incoming = body.typeWebhook === "incomingMessageReceived";
   // Сообщение, отправленное с телефона: без него переписка была бы неполной.
   if (!incoming && body.typeWebhook !== "outgoingMessageReceived") return null;
+
+  // Эмодзи реакции лежит в том же поле, что и текст со ссылкой.
+  if (body.messageData?.typeMessage === "reactionMessage") return null;
 
   const sender = body.senderData;
   // Текст со ссылкой приходит в extendedTextMessageData.

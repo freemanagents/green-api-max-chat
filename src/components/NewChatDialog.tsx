@@ -3,12 +3,13 @@ import { normalizePhone, validatePhone } from "../phone";
 
 interface Props {
   typeInstance: string;
-  onCreate: (phone: string) => Promise<void>;
+  onCreate: (phone: string, signal: AbortSignal) => Promise<void>;
   onClose: () => void;
 }
 
 export function NewChatDialog({ typeInstance, onCreate, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const request = useRef<AbortController>(null);
   const [input, setInput] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -16,7 +17,11 @@ export function NewChatDialog({ typeInstance, onCreate, onClose }: Props) {
   useEffect(() => {
     const el = dialog.current;
     el?.showModal();
-    return () => el?.close();
+    return () => {
+      // Окно закрыли во время проверки номера: чат открывать уже не нужно.
+      request.current?.abort();
+      el?.close();
+    };
   }, []);
 
   async function submit(event: FormEvent) {
@@ -27,10 +32,13 @@ export function NewChatDialog({ typeInstance, onCreate, onClose }: Props) {
     if (invalid) return setError(invalid);
     setError("");
     setPending(true);
+    const controller = new AbortController();
+    request.current = controller;
     try {
-      await onCreate(phone);
+      await onCreate(phone, controller.signal);
       onClose();
     } catch (e) {
+      if (controller.signal.aborted) return;
       setError(e instanceof Error ? e.message : "Не удалось создать чат");
       setPending(false);
     }

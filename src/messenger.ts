@@ -86,11 +86,11 @@ export class Messenger {
   }
 
   /** Открывает чат по номеру. Повторно номер не проверяется: число проверок ограничено тарифом. */
-  async createChat(phone: string): Promise<void> {
+  async createChat(phone: string, signal: AbortSignal): Promise<void> {
     const existing = this.snapshot.chats.find((chat) => chat.phone === phone);
     if (existing) return this.open(existing.id);
     // Ответы приходят с внутренним chatId, а не с номером, поэтому сначала узнаём его.
-    const chatId = await this.api.checkAccount(phone);
+    const chatId = await this.api.checkAccount(phone, signal);
     if (!chatId) throw new Error("На этом номере нет аккаунта");
     this.dispatch({ type: "create", chatId, phone, time: Date.now() });
   }
@@ -167,15 +167,19 @@ export class Messenger {
       try {
         const notification = await this.api.receiveNotification(signal);
         if (signal.aborted) return;
-        failures = 0;
         this.patch({ connection: { kind: "online" } });
-        if (!notification) continue;
+        if (!notification) {
+          failures = 0;
+          continue;
+        }
 
         const event = parseNotification(notification.body);
         // История сохраняется внутри dispatch, то есть до удаления уведомления из очереди.
         if (event) this.dispatch({ type: "event", event, visible: document.visibilityState === "visible" });
         if (event?.type === "message" && event.direction === "in") this.receivingConfirmed();
         await this.api.deleteNotification(notification.receiptId, signal);
+        // Только здесь: иначе при сбоях удаления пауза между попытками не росла бы.
+        failures = 0;
       } catch (error) {
         if (signal.aborted) return;
         if (error instanceof ApiError && error.status === 401) {

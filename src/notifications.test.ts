@@ -41,6 +41,11 @@ test("сообщение с телефона — исходящее, без но
   });
 });
 
+test("реакция — не сообщение, хотя её текст лежит в том же поле", () => {
+  const messageData = { typeMessage: "reactionMessage", extendedTextMessageData: { text: "👍" } };
+  expect(parseNotification({ ...incoming, messageData })).toBeNull();
+});
+
 test("файлы, группы, каналы и служебные уведомления пропускаются", () => {
   expect(parseNotification({ ...incoming, messageData: { typeMessage: "imageMessage" } })).toBeNull();
   expect(

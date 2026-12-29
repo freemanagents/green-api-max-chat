@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { Chat, Message } from "../chats";
 import { chatTitle, formatDay, formatTime, isSameDay } from "../format";
 import { formatPhone } from "../phone";
@@ -54,6 +54,17 @@ function MessageList({ messages, onRetry }: { messages: Message[]; onRetry: (key
     shownKey.current = last?.key;
     if (list.current && (atBottom.current || ownNew)) list.current.scrollTop = list.current.scrollHeight;
   }, [last?.key, last?.direction, last?.status]);
+
+  // Клавиатура телефона или выросшее поле ввода не должны закрывать последнее сообщение.
+  useEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => {
+      if (atBottom.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <div

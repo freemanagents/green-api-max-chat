@@ -57,3 +57,18 @@ test("отказ после отправки виден, повтор сбрас
   const again = run([{ type: "resending", chatId: "100", key: "a" }], failed);
   expect(again.chats[0].messages[0]).toMatchObject({ status: "sending", idMessage: undefined, error: undefined });
 });
+
+test("«отправлено», пришедшее после отказа, не прячет ошибку", () => {
+  const late: ChatsAction = { type: "event", visible: true, event: { type: "status", idMessage: "id1", status: "sent" } };
+  expect(run([create, sending, sent, status("failed"), late]).chats[0].messages[0].status).toBe("failed");
+});
+
+test("из нескольких обогнавших статусов остаётся старший", () => {
+  const state = run([create, sending, status("read"), status("delivered"), sent]);
+  expect(state.chats[0].messages[0].status).toBe("read");
+});
+
+test("старое сообщение из очереди не опускает чат в списке", () => {
+  const state = run([{ ...create, time: 10 }, incoming()]);
+  expect(state.chats[0].updatedAt).toBe(10);
+});

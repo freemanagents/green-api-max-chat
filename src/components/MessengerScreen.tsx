@@ -5,7 +5,12 @@ import { ChatView } from "./ChatView";
 import { NewChatDialog } from "./NewChatDialog";
 import { StatusBanner } from "./StatusBanner";
 
-export function MessengerScreen({ messenger, onLogout }: { messenger: Messenger; onLogout: () => void }) {
+interface Props {
+  messenger: Messenger;
+  onLogout: (keepHistory: boolean) => void;
+}
+
+export function MessengerScreen({ messenger, onLogout }: Props) {
   const state = useSyncExternalStore(messenger.subscribe, messenger.getSnapshot);
   const [creating, setCreating] = useState(false);
   const drafts = useRef(new Map<string, string>());
@@ -43,7 +48,7 @@ export function MessengerScreen({ messenger, onLogout }: { messenger: Messenger;
   const active = state.chats.find((chat) => chat.id === state.activeId);
 
   function confirmLogout() {
-    if (window.confirm("Выйти? История переписки на этом устройстве будет удалена.")) onLogout();
+    if (window.confirm("Выйти? История переписки на этом устройстве будет удалена.")) onLogout(false);
   }
 
   return (
@@ -62,11 +67,13 @@ export function MessengerScreen({ messenger, onLogout }: { messenger: Messenger;
           connection={state.connection}
           receiving={state.receiving}
           onEnable={() => messenger.enableReceiving()}
+          onRelogin={() => onLogout(true)}
         />
         {active ? (
           <ChatView
             key={active.id}
             chat={active}
+            covered={creating}
             initialDraft={drafts.current.get(active.id) ?? ""}
             onDraft={(text) => drafts.current.set(active.id, text)}
             onBack={() => messenger.open(null)}

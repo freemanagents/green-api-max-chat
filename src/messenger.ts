@@ -1,7 +1,7 @@
 import { ApiError, GreenApi, type Credentials } from "./api";
 import { chatsReducer, emptyState, type ChatsAction, type ChatsState } from "./chats";
 import { parseNotification } from "./notifications";
-import { clearSession, loadChats, saveChats } from "./storage";
+import { clearChats, clearCredentials, loadChats, saveChats } from "./storage";
 
 export type Connection =
   | { kind: "connecting" }
@@ -32,6 +32,9 @@ const sleep = (ms: number, signal: AbortSignal) =>
     const timer = setTimeout(done, ms);
     signal.addEventListener("abort", done);
   });
+
+const aborted = (signal: AbortSignal) =>
+  new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
 
 const errorText = (error: unknown) => (error instanceof ApiError ? error.message : "Неизвестная ошибка");
 
@@ -70,11 +73,12 @@ export class Messenger {
     return () => controller.abort();
   }
 
-  /** Выход: останавливает обмен и стирает данные с устройства. */
-  logout(): void {
+  /** Выход: останавливает обмен и стирает с устройства ключ, а если не просят сохранить, то и историю. */
+  logout({ keepHistory }: { keepHistory: boolean }): void {
     this.disposed = true;
     this.controller?.abort();
-    clearSession(this.credentials.idInstance);
+    clearCredentials();
+    if (!keepHistory) clearChats(this.credentials.idInstance);
   }
 
   open(chatId: string | null): void {
@@ -133,7 +137,9 @@ export class Messenger {
         const idMessage = await this.api.sendMessage(chatId, text);
         this.dispatch({ type: "sent", chatId, key, idMessage });
       } catch (error) {
-        this.dispatch({ type: "sendFailed", chatId, key, error: errorText(error) });
+        const mayBeSent = error instanceof ApiError && error.timedOut;
+        const text = errorText(error) + (mayBeSent ? ", сообщение могло дойти" : "");
+        this.dispatch({ type: "sendFailed", chatId, key, error: text });
       }
     });
   }
@@ -153,8 +159,10 @@ export class Messenger {
         }
         return this.poll(signal);
       });
-    } catch (error) {
-      if (!signal.aborted) throw error;
+    } catch {
+      clearTimeout(timer);
+      // Браузер запретил блокировки (обычно вместе с хранилищем): работаем без защиты от второй вкладки.
+      if (!signal.aborted) await this.poll(signal);
     } finally {
       clearTimeout(timer);
     }
@@ -184,7 +192,8 @@ export class Messenger {
         if (signal.aborted) return;
         if (error instanceof ApiError && error.status === 401) {
           this.patch({ connection: { kind: "stopped", reason: error.message } });
-          return;
+          // Блокировка держится до выхода: иначе эта вкладка могла бы затереть историю той, что вошла с новым ключом.
+          return aborted(signal);
         }
         this.patch({ connection: { kind: "retrying", reason: errorText(error) } });
         await sleep(Math.min(1000 * 2 ** failures++, MAX_BACKOFF_MS), signal);
@@ -192,16 +201,22 @@ export class Messenger {
     }
   }
 
+  /** Повторяет запрос до успеха: без настроек не видно, что приём выключен, и неизвестен тип мессенджера. */
   private async loadSettings(signal: AbortSignal): Promise<void> {
-    try {
-      const settings = await this.api.getSettings();
-      if (signal.aborted) return;
-      this.patch({
-        typeInstance: settings.typeInstance ?? "v3",
-        receiving: settings.webhookUrl ? "webhook" : settings.incomingWebhook === "no" ? "off" : "on",
-      });
-    } catch {
-      // Подсказка о настройках необязательна: о проблемах со связью сообщит сам опрос.
+    for (let failures = 0; !signal.aborted; failures++) {
+      try {
+        const settings = await this.api.getSettings();
+        if (signal.aborted) return;
+        this.patch({
+          typeInstance: settings.typeInstance ?? "v3",
+          receiving: settings.webhookUrl ? "webhook" : settings.incomingWebhook === "no" ? "off" : "on",
+        });
+        return;
+      } catch (error) {
+        // О проблемах со связью и доступом сообщает опрос очереди.
+        if (error instanceof ApiError && error.status === 401) return;
+        await sleep(Math.min(2000 * 2 ** failures, MAX_BACKOFF_MS), signal);
+      }
     }
   }
 

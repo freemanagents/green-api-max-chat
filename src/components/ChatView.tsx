@@ -11,6 +11,8 @@ const NEAR_BOTTOM_PX = 120;
 
 interface Props {
   chat: Chat;
+  /** Поверх чата открыто окно: фокус вернётся в поле ввода, когда оно закроется. */
+  covered: boolean;
   initialDraft: string;
   onDraft: (text: string) => void;
   onBack: () => void;
@@ -18,7 +20,7 @@ interface Props {
   onRetry: (key: string) => void;
 }
 
-export function ChatView({ chat, initialDraft, onDraft, onBack, onSend, onRetry }: Props) {
+export function ChatView({ chat, covered, initialDraft, onDraft, onBack, onSend, onRetry }: Props) {
   const title = chatTitle(chat);
   const phone = chat.phone && formatPhone(chat.phone);
 
@@ -35,7 +37,7 @@ export function ChatView({ chat, initialDraft, onDraft, onBack, onSend, onRetry 
         </div>
       </header>
       <MessageList messages={chat.messages} onRetry={onRetry} />
-      <Composer initialDraft={initialDraft} onDraft={onDraft} onSend={onSend} />
+      <Composer covered={covered} initialDraft={initialDraft} onDraft={onDraft} onSend={onSend} />
     </>
   );
 }
@@ -113,7 +115,12 @@ function MessageList({ messages, onRetry }: { messages: Message[]; onRetry: (key
   );
 }
 
-function Composer({ initialDraft, onDraft, onSend }: Pick<Props, "initialDraft" | "onDraft" | "onSend">) {
+function Composer({
+  covered,
+  initialDraft,
+  onDraft,
+  onSend,
+}: Pick<Props, "covered" | "initialDraft" | "onDraft" | "onSend">) {
   const [text, setText] = useState(initialDraft);
   const input = useRef<HTMLTextAreaElement>(null);
   const value = text.trim();
@@ -125,6 +132,10 @@ function Composer({ initialDraft, onDraft, onSend }: Pick<Props, "initialDraft" 
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
   }, [text]);
+
+  useEffect(() => {
+    if (!covered) input.current?.focus();
+  }, [covered]);
 
   function change(next: string) {
     setText(next);
@@ -149,7 +160,6 @@ function Composer({ initialDraft, onDraft, onSend }: Pick<Props, "initialDraft" 
       <textarea
         ref={input}
         rows={1}
-        autoFocus
         placeholder="Сообщение"
         aria-label="Сообщение"
         aria-invalid={tooLong}

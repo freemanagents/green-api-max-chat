@@ -187,3 +187,82 @@ test("последнее сообщение остаётся видно, ког�
   await page.setViewportSize({ width, height: height - 300 });
   await expect(log(page).getByText("Сообщение 29")).toBeInViewport({ ratio: 1 });
 });
+
+test("после создания чата можно сразу печатать", async ({ page }) => {
+  await login(page);
+  await createChat(page);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Сообщение" })).toBeFocused();
+});
+
+test("предложение включить приём появляется и после сбоя запроса настроек", async ({ page, api }) => {
+  api.settings.incomingWebhook = "no";
+  api.failSettings = 1;
+  await login(page);
+  await expect(page.getByRole("button", { name: "Включить" })).toBeVisible();
+});
+
+test("чат работает и выходит, когда браузер запрещает хранилище", async ({ page, api }) => {
+  await page.addInitScript(() => {
+    for (const name of ["localStorage", "sessionStorage"]) {
+      Object.defineProperty(window, name, {
+        get() {
+          throw new DOMException("denied", "SecurityError");
+        },
+      });
+    }
+    navigator.locks.request = () => Promise.reject(new DOMException("denied", "SecurityError"));
+  });
+  await login(page);
+  await createChat(page);
+  await send(page, "Без хранилища");
+  await expect.poll(() => api.sent.length).toBe(1);
+  api.incoming("Ответ без хранилища");
+  await expect(log(page).getByText("Ответ без хранилища")).toBeVisible();
+
+  if (page.viewportSize()!.width < 720) await page.getByRole("button", { name: "Назад к чатам" }).click();
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Выйти" }).click();
+  await expect(page.getByRole("heading", { name: "Вход в чат MAX" })).toBeVisible();
+});
+
+test("после смены ключа можно войти заново, не потеряв переписку", async ({ page, api }) => {
+  await login(page);
+  await createChat(page);
+  await send(page, "Останься");
+  await expect(log(page).getByRole("img", { name: "Отправлено" })).toBeVisible();
+
+  api.token = "new-token";
+  await page.getByRole("button", { name: "Войти заново" }).click();
+  await expect(page.getByRole("heading", { name: "Вход в чат MAX" })).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.length)).toBe(0);
+  await login(page, "new-token");
+  await expect(page.getByRole("button", { name: /Останься/ })).toBeVisible();
+});
+
+test("вкладка со старым ключом не затирает историю вкладки с новым", async ({ page, api, context }) => {
+  await login(page);
+  await createChat(page);
+  await send(page, "Из первой вкладки");
+  await expect(log(page).getByRole("img", { name: "Отправлено" })).toBeVisible();
+  api.token = "new-token";
+  await expect(page.getByRole("button", { name: "Войти заново" })).toBeVisible();
+
+  const second = await context.newPage();
+  await login(second, "new-token");
+  await expect(second.getByText("Чат открыт в другой вкладке")).toBeVisible();
+  await page.getByRole("button", { name: "Войти заново" }).click();
+  await expect(second.getByRole("button", { name: /Из первой вкладки/ })).toBeVisible();
+});
+
+test("если ответа на отправку нет, чат предупреждает, что сообщение могло дойти", async ({ page, context }) => {
+  await page.addInitScript(() => {
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    AbortSignal.timeout = (ms) => timeout(ms === 30_000 ? 1000 : ms);
+  });
+  await context.route("**/sendMessage/**", () => {});
+  await login(page);
+  await createChat(page);
+  await send(page, "Без ответа");
+  await expect(log(page).getByText("GREEN-API не ответил вовремя, сообщение могло дойти")).toBeVisible();
+});

@@ -166,6 +166,7 @@ function applyMessageEvent(
     unread: 0,
     updatedAt: event.time,
   };
+  // Ответ с телефона означает, что чат там уже прочитан.
   const seen = event.direction === "out" || (visible && state.activeId === event.chatId);
   const updated: Chat = {
     ...append(chat, {
@@ -178,7 +179,7 @@ function applyMessageEvent(
     }),
     name: event.chatName || chat.name,
     phone: chat.phone || event.phone,
-    unread: seen ? chat.unread : chat.unread + 1,
+    unread: seen ? 0 : chat.unread + 1,
   };
   return {
     ...state,

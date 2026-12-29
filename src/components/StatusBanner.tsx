@@ -5,15 +5,20 @@ interface Props {
   connection: Connection;
   receiving: Receiving;
   onEnable: () => Promise<void>;
+  /** Вернуться ко входу, не стирая историю. */
+  onRelogin: () => void;
 }
 
-export function StatusBanner({ connection, receiving, onEnable }: Props) {
+export function StatusBanner({ connection, receiving, onEnable, onRelogin }: Props) {
   const [error, setError] = useState("");
 
   if (connection.kind === "stopped") {
     return (
       <div className="banner banner-error" role="alert">
-        {connection.reason}. Выйдите и войдите заново.
+        <span>{connection.reason}. Сообщения больше не приходят.</span>
+        <button className="button button-small" onClick={onRelogin}>
+          Войти заново
+        </button>
       </div>
     );
   }

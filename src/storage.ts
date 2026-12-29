@@ -6,22 +6,36 @@ import type { Chat } from "./chats";
 const CREDENTIALS_KEY = "max-chat:credentials";
 const chatsKey = (idInstance: string) => `max-chat:chats:${idInstance}`;
 
-function read<T>(storage: Storage, key: string): T | null {
+// Если браузер запрещает хранилище, ошибку даёт уже само обращение к window.localStorage,
+// поэтому оно передаётся функцией и выполняется внутри try.
+function read<T>(storage: () => Storage, key: string): T | null {
   try {
-    return JSON.parse(storage.getItem(key) ?? "null") as T | null;
+    return JSON.parse(storage().getItem(key) ?? "null") as T | null;
   } catch {
     return null;
   }
 }
 
-export const loadCredentials = () => read<Credentials>(sessionStorage, CREDENTIALS_KEY);
+function remove(storage: () => Storage, key: string): void {
+  try {
+    storage().removeItem(key);
+  } catch {
+    // Хранилище запрещено — стирать нечего.
+  }
+}
+
+export const loadCredentials = () => read<Credentials>(() => sessionStorage, CREDENTIALS_KEY);
 
 export function saveCredentials(credentials: Credentials): void {
-  sessionStorage.setItem(CREDENTIALS_KEY, JSON.stringify(credentials));
+  try {
+    sessionStorage.setItem(CREDENTIALS_KEY, JSON.stringify(credentials));
+  } catch {
+    // Без хранилища чат работает, но после перезагрузки попросит войти снова.
+  }
 }
 
 export function loadChats(idInstance: string): Chat[] {
-  const chats = read<Chat[]>(localStorage, chatsKey(idInstance));
+  const chats = read<Chat[]>(() => localStorage, chatsKey(idInstance));
   if (!Array.isArray(chats)) return [];
   return chats.map((chat) => ({
     ...chat,
@@ -38,7 +52,6 @@ export function saveChats(idInstance: string, chats: Chat[]): void {
   localStorage.setItem(chatsKey(idInstance), JSON.stringify(chats));
 }
 
-export function clearSession(idInstance: string): void {
-  sessionStorage.removeItem(CREDENTIALS_KEY);
-  localStorage.removeItem(chatsKey(idInstance));
-}
+export const clearCredentials = () => remove(() => sessionStorage, CREDENTIALS_KEY);
+
+export const clearChats = (idInstance: string) => remove(() => localStorage, chatsKey(idInstance));

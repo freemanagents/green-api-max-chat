@@ -16,8 +16,8 @@ export function App() {
     setMessenger(new Messenger(credentials));
   }
 
-  function logout() {
-    messenger?.logout();
+  function logout(keepHistory: boolean) {
+    messenger?.logout({ keepHistory });
     setMessenger(null);
   }
 

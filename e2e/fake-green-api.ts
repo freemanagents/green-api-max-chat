@@ -6,6 +6,7 @@ export const TOKEN = "test-token";
 /** Имитация GREEN-API с настоящей очередью: уведомление отдаётся, пока его не удалят. */
 export class FakeGreenApi {
   state = "authorized";
+  token = TOKEN;
   settings: Record<string, string> = { typeInstance: "v3", webhookUrl: "", incomingWebhook: "yes" };
   accounts: Record<string, string> = { "79991234567": "10000000" };
   sent: { chatId: string; message: string }[] = [];
@@ -14,6 +15,8 @@ export class FakeGreenApi {
   sendError: { status: number; body: string } | null = null;
   /** Сколько следующих удалений завершатся ошибкой. */
   failDeletes = 0;
+  /** Сколько следующих getSettings получат отказ по частоте запросов. */
+  failSettings = 0;
   readonly queue: { receiptId: number; body: Record<string, unknown> }[] = [];
   private receipt = 1;
 
@@ -46,12 +49,16 @@ export class FakeGreenApi {
       route.fulfill({ status, json: body, headers: { "Access-Control-Allow-Origin": "*" } }).catch(() => {});
 
     if (instance !== `waInstance${ID}`) return json("", 403);
-    if (token !== TOKEN) return json("", 401);
+    if (token !== this.token) return json("", 401);
 
     switch (method) {
       case "getStateInstance":
         return json({ stateInstance: this.state });
       case "getSettings":
+        if (this.failSettings > 0) {
+          this.failSettings--;
+          return json("", 429);
+        }
         return json(this.settings);
       case "setSettings":
         Object.assign(this.settings, request.postDataJSON());

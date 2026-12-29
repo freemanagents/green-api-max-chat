@@ -24,9 +24,17 @@ export class ApiError extends Error {
     super(describeError(status, details));
     this.name = "ApiError";
   }
+
+  /** Запрос ушёл, но ответа не дождались: сервер мог его выполнить. */
+  get timedOut(): boolean {
+    return isTimeout(this.status, this.details);
+  }
 }
 
+const isTimeout = (status: number, details: string) => status === 0 && details.startsWith("TimeoutError");
+
 function describeError(status: number, details: string): string {
+  if (isTimeout(status, details)) return "GREEN-API не ответил вовремя";
   if (status === 0) return "Нет связи с GREEN-API. Проверьте интернет";
   if (status === 401) return "Неверный apiTokenInstance";
   if (status === 403) {

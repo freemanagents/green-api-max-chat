@@ -72,3 +72,13 @@ test("старое сообщение из очереди не опускает 
   const state = run([{ ...create, time: 10 }, incoming()]);
   expect(state.chats[0].updatedAt).toBe(10);
 });
+
+test("ответ с телефона снимает непрочитанные", () => {
+  const state = run([create, incoming("200")]);
+  const reply: ChatsAction = {
+    type: "event",
+    visible: true,
+    event: { type: "message", direction: "out", chatId: "200", chatName: "Анна", phone: "", idMessage: "o1", text: "Да", time: 4 },
+  };
+  expect(run([reply], state).chats[1].unread).toBe(0);
+});
